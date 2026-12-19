@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Memory Game</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+        body {
+            min-height: 100vh;
+            color: #fff;
+            background: linear-gradient(-45deg, #1d2671, #c33764, #4b6cb7, #182848);
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+            overflow-x: hidden;
+        }
+
+        @keyframes gradientShift {
+            0%   { background-position: 0% 50%; }
+            50%  { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .title {
+            font-weight: 800;
+            letter-spacing: 2px;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, .4);
+            animation: floatTitle 3s ease-in-out infinite;
+        }
+
+        @keyframes floatTitle {
+            0%, 100% { transform: translateY(0); }
+            50%      { transform: translateY(-6px); }
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, .12);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, .25);
+            border-radius: 16px;
+            padding: 10px 22px;
+            min-width: 110px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, .25);
+        }
+
+        .stat-card small { opacity: .75; text-transform: uppercase; font-size: .7rem; letter-spacing: 1px; }
+        .stat-card .value { font-size: 1.6rem; font-weight: 700; }
+
+        /* ---------- 3D board ---------- */
+        .board-wrapper {
+            perspective: 1200px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            width: min(92vw, 480px);
+            transform-style: preserve-3d;
+            transition: transform .15s ease-out;
+        }
+
+        .card-scene {
+            aspect-ratio: 1 / 1;
+            perspective: 800px;
+            cursor: pointer;
+            animation: dealIn .6s cubic-bezier(.2, .8, .3, 1.2) backwards;
+        }
+
+        @keyframes dealIn {
+            from { opacity: 0; transform: translateY(-80px) rotateX(70deg) scale(.5); }
+            to   { opacity: 1; transform: none; }
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform .6s cubic-bezier(.4, .2, .2, 1.1);
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, .35);
+        }
+
+        .card-scene:hover .card-inner:not(.flipped) {
+            transform: translateY(-6px) rotateX(8deg) scale(1.05);
+            box-shadow: 0 18px 30px rgba(0, 0, 0, .45);
+        }
+
+        .card-inner.flipped { transform: rotateY(180deg); }
+
+        .face {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 16px;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            user-select: none;
+        }
+
+        .face.front {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border: 3px solid rgba(255, 255, 255, .4);
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: rgba(255, 255, 255, .85);
+            text-shadow: 0 3px 8px rgba(0, 0, 0, .4);
+        }
+
+        .face.back {
+            background: linear-gradient(135deg, #fdfbfb, #ebedee);
+            transform: rotateY(180deg);
+            font-size: clamp(2rem, 9vw, 3rem);
+            border: 3px solid #fff;
+        }
+
+        /* ---------- states ---------- */
+        .card-inner.matched {
+            animation: matchPulse .8s ease;
+            box-shadow: 0 0 25px 6px rgba(80, 255, 150, .8);
+        }
+
+        .card-inner.matched .face.back {
+            background: linear-gradient(135deg, #d4fc79, #96e6a1);
+        }
+
+        @keyframes matchPulse {
+            0%   { transform: rotateY(180deg) scale(1); }
+            40%  { transform: rotateY(180deg) scale(1.2) rotateZ(5deg); }
+            70%  { transform: rotateY(180deg) scale(.95) rotateZ(-5deg); }
+            100% { transform: rotateY(180deg) scale(1); }
+        }
+
+        .card-scene.shake { animation: shake .5s ease; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px) rotateZ(-4deg); }
+            40% { transform: translateX(10px) rotateZ(4deg); }
+            60% { transform: translateX(-8px) rotateZ(-2deg); }
+            80% { transform: translateX(8px) rotateZ(2deg); }
+        }
+
+        /* ---------- confetti ---------- */
+        .confetti {
+            position: fixed;
+            top: -20px;
+            width: 10px;
+            height: 16px;
+            z-index: 2000;
+            pointer-events: none;
+            animation: fall linear forwards;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(105vh) rotateZ(720deg) rotateY(540deg); opacity: .8; }
+        }
+
+        .btn-glow {
+            border-radius: 50px;
+            padding: 10px 32px;
+            font-weight: 600;
+            box-shadow: 0 0 20px rgba(255, 255, 255, .35);
+            transition: transform .2s, box-shadow .2s;
+        }
+
+        .btn-glow:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 255, 255, .6);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container py-4 text-center">
+    <h1 class="title display-5 mb-4">🧠 Memory Game</h1>
+
+    <!-- Stats -->
+    <div class="d-flex justify-content-center gap-3 flex-wrap mb-4">
+        <div class="stat-card"><small>Moves</small><div class="value" id="moves">0</div></div>
+        <div class="stat-card"><small>Time</small><div class="value" id="timer">0s</div></div>
+        <div class="stat-card"><small>Best</small><div class="value" id="best">--</div></div>
+    </div>
+
+    <!-- Board -->
+    <div class="board-wrapper" id="boardWrapper">
+        <div class="board" id="board"></div>
+    </div>
+
+    <button class="btn btn-light btn-glow mt-4" id="restartBtn">🔄 New Game</button>
+</div>
+
+<!-- Win Modal -->
+<div class="modal fade" id="winModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content text-dark text-center p-3" style="border-radius: 20px;">
+            <div class="modal-body">
+                <div style="font-size: 4rem;">🎉</div>
+                <h2 class="fw-bold">You Won!</h2>
+                <p class="mb-1">Moves: <strong id="finalMoves"></strong></p>
+                <p>Time: <strong id="finalTime"></strong></p>
+                <p class="text-success fw-semibold d-none" id="newBest">🏆 New best score!</p>
+                <button class="btn btn-primary btn-glow" id="playAgainBtn" data-bs-dismiss="modal">Play Again</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    let deck = {{ deck|tojson }};
+
+    const board = document.getElementById("board");
+    const movesEl = document.getElementById("moves");
+    const timerEl = document.getElementById("timer");
+    const bestEl = document.getElementById("best");
+    const wrapper = document.getElementById("boardWrapper");
+    const winModal = new bootstrap.Modal(document.getElementById("winModal"));
+
+    let firstCard = null;
+    let lock = false;
+    let moves = 0;
+    let matches = 0;
+    let seconds = 0;
+    let timerId = null;
+
+    function loadBest() {
+        try {
+            const best = localStorage.getItem("memoryBest");
+            bestEl.textContent = best ? best + " moves" : "--";
+        } catch (e) { bestEl.textContent = "--"; }
+    }
+
+    function buildBoard() {
+        board.innerHTML = "";
+        deck.forEach((emoji, i) => {
+            const scene = document.createElement("div");
+            scene.className = "card-scene";
+            scene.style.animationDelay = (i * 0.05) + "s";
+            scene.innerHTML = `
+                <div class="card-inner" data-emoji="${emoji}">
+                    <div class="face front">?</div>
+                    <div class="face back">${emoji}</div>
+                </div>`;
+            scene.addEventListener("click", () => flip(scene));
+            board.appendChild(scene);
+        });
+    }
+
+    function startTimer() {
+        if (timerId) return;
+        timerId = setInterval(() => {
+            seconds++;
+            timerEl.textContent = seconds + "s";
+        }, 1000);
+    }
+
+    function flip(scene) {
+        const inner = scene.querySelector(".card-inner");
+        if (lock || inner.classList.contains("flipped")) return;
+
+        startTimer();
+        inner.classList.add("flipped");
+
+        if (!firstCard) {
+            firstCard = scene;
+            return;
+        }
+
+        moves++;
+        movesEl.textContent = moves;
+        const a = firstCard.querySelector(".card-inner");
+        const b = inner;
+
+        if (a.dataset.emoji === b.dataset.emoji) {
+            a.classList.add("matched");
+            b.classList.add("matched");
+            matches++;
+            firstCard = null;
+            if (matches === deck.length / 2) setTimeout(win, 900);
+        } else {
+            lock = true;
+            const prev = firstCard;
+            firstCard = null;
+            setTimeout(() => {
+                prev.classList.add("shake");
+                scene.classList.add("shake");
+            }, 500);
+            setTimeout(() => {
+                a.classList.remove("flipped");
+                b.classList.remove("flipped");
+                prev.classList.remove("shake");
+                scene.classList.remove("shake");
+                lock = false;
+            }, 1000);
+        }
+    }
+
+    function win() {
+        clearInterval(timerId);
+        timerId = null;
+
+        document.getElementById("finalMoves").textContent = moves;
+        document.getElementById("finalTime").textContent = seconds + "s";
+
+        let isBest = false;
+        try {
+            const best = parseInt(localStorage.getItem("memoryBest"));
+            if (!best || moves < best) {
+                localStorage.setItem("memoryBest", moves);
+                isBest = true;
+            }
+        } catch (e) {}
+        document.getElementById("newBest").classList.toggle("d-none", !isBest);
+        loadBest();
+
+        launchConfetti();
+        winModal.show();
+    }
+
+    function launchConfetti() {
+        const colors = ["#ff6b6b", "#feca57", "#48dbfb", "#1dd1a1", "#f368e0", "#fff"];
+        for (let i = 0; i < 80; i++) {
+            const c = document.createElement("div");
+            c.className = "confetti";
+            c.style.left = Math.random() * 100 + "vw";
+            c.style.background = colors[Math.floor(Math.random() * colors.length)];
+            c.style.animationDuration = (2 + Math.random() * 3) + "s";
+            c.style.animationDelay = (Math.random() * 0.8) + "s";
+            document.body.appendChild(c);
+            setTimeout(() => c.remove(), 6500);
+        }
+    }
+
+    async function newGame() {
+        clearInterval(timerId);
+        timerId = null;
+        firstCard = null;
+        lock = false;
+        moves = 0;
+        matches = 0;
+        seconds = 0;
+        movesEl.textContent = "0";
+        timerEl.textContent = "0s";
+
+        try {
+            const res = await fetch("/api/new-game");
+            const data = await res.json();
+            deck = data.deck;
+        } catch (e) {
+            deck = deck.sort(() => Math.random() - 0.5);
+        }
+        buildBoard();
+    }
+
+    // 3D tilt following the mouse
+    wrapper.addEventListener("mousemove", (e) => {
+        const rect = wrapper.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        board.style.transform = `rotateX(${-y * 14}deg) rotateY(${x * 14}deg)`;
+    });
+
+    wrapper.addEventListener("mouseleave", () => {
+        board.style.transform = "rotateX(0) rotateY(0)";
+    });
+
+    document.getElementById("restartBtn").addEventListener("click", newGame);
+    document.getElementById("playAgainBtn").addEventListener("click", newGame);
+
+    loadBest();
+    buildBoard();
+</script>
+</body>
+</html>
